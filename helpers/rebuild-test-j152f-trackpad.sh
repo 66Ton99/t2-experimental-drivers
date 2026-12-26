@@ -9,9 +9,12 @@ set -Eeuo pipefail
 
 root_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 module=t2_precision_trackpad
-expected_module_version=0.08
+vhci_probe=t2_j152f_vhci_probe
+expected_module_version=0.10
 kernel_release=$(uname -r)
-module_path=$root_dir/artifacts/$kernel_release/$module.ko
+module_path=$root_dir/artifacts/$kernel_release/$module-test-v$expected_module_version.ko
+vhci_probe_path=$root_dir/artifacts/$kernel_release/$vhci_probe.ko
+vhci_probe_loaded=0
 
 die()
 {
@@ -33,6 +36,9 @@ cleanup()
 	if ((bound == 0)) && [[ -d "/sys/module/$module" ]]; then
 		rmmod "$module"
 	fi
+	if ((vhci_probe_loaded)) && [[ -d "/sys/module/$vhci_probe" ]]; then
+		rmmod "$vhci_probe"
+	fi
 }
 
 [[ ${EUID:-$(id -u)} -eq 0 ]] || die 'run with sudo from the ordinary UEK'
@@ -41,6 +47,7 @@ case " $(cat /proc/cmdline) " in
 	*' mem_sleep_default=deep '*) die 'refusing the Oracle Linux T2 Experimental backup entry' ;;
 esac
 [[ -r "$module_path" ]] || die "prebuilt module for $kernel_release is missing: $module_path"
+[[ -r "$vhci_probe_path" ]] || die "prebuilt VHCI diagnostic probe for $kernel_release is missing: $vhci_probe_path"
 [[ "$(modinfo -F version "$module_path")" == "$expected_module_version" ]] ||
 	die "prebuilt module is not version $expected_module_version: $module_path"
 module_vermagic=$(modinfo -F vermagic "$module_path")
@@ -59,9 +66,13 @@ fi
 if [[ -d "/sys/module/$module" ]]; then
 	rmmod "$module" || die "could not unload the inactive $module module"
 fi
+[[ ! -d "/sys/module/$vhci_probe" ]] || die "$vhci_probe is already loaded; refusing to remove another session's probe"
 
 trap cleanup EXIT
 echo "Using prebuilt $module version $expected_module_version for $kernel_release; no compilation will run."
+insmod "$vhci_probe_path" || die "could not load the temporary VHCI diagnostic probe"
+vhci_probe_loaded=1
+echo 'VHCI probe attached to endpoint 0x81 enqueue, firmware IN request, and completion; it will be unloaded automatically.'
 
 rm -f /run/kait2en-j152f-trackpad.input-seen
 T2_TRACKPAD_MODULE_PATH="$module_path" \

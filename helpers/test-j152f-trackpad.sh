@@ -11,7 +11,7 @@ shopt -s nullglob
 new_driver=t2_precision_trackpad
 old_driver=apple
 duration=${DURATION:-15}
-expected_module_version=0.08
+expected_module_version=0.10
 module_path=${T2_TRACKPAD_MODULE_PATH:-}
 device_path=
 device=
@@ -386,7 +386,14 @@ if command -v journalctl >/dev/null 2>&1; then
 	vhci_log_file=$(mktemp /tmp/t2-j152f-vhci.XXXXXX)
 	chmod 0644 "$vhci_log_file"
 	journalctl -k -b --since "$journal_since" --no-pager 2>/dev/null |
-		grep -E 't2bce_vhci:.*(Got fw event:|FW endpoint request)' > "$vhci_raw_log_file" || true
+		grep -E 't2bce_vhci:.*(Got fw event:|FW endpoint request)|t2_j152f_vhci_probe:' > "$vhci_raw_log_file" || true
+	probe_lines=$(grep 't2_j152f_vhci_probe:' "$vhci_raw_log_file" || true)
+	if [ -n "$probe_lines" ]; then
+		echo 'VHCI endpoint 0x81 request/completion trace:'
+		printf '%s\n' "$probe_lines"
+	else
+		echo 'No VHCI endpoint 0x81 probe records were emitted.'
+	fi
 	awk -v target_endpoint="$trackpad_endpoint" '
 	/Got fw event:/ {
 		events++

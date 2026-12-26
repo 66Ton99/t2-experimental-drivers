@@ -678,7 +678,19 @@ static int t2_trackpad_open(struct input_dev *input)
 	if (ret)
 		return ret;
 
-	ret = t2_trackpad_enable_multitouch(hdev);
+	if (hdev->product == USB_DEVICE_ID_APPLE_WELLSPRINGT2_J152F) {
+		/*
+		 * On this J152F/UEK transport, the optional feature SET_REPORT
+		 * stalls EP0 and no interrupt-IN reports follow. Leave the feature
+		 * at firmware defaults for this diagnostic build and test whether
+		 * polling the input endpoint alone produces reports.
+		 */
+		hid_info(hdev,
+			 "skipping J152F optional multitouch-enable SET_REPORT for test\n");
+		ret = 0;
+	} else {
+		ret = t2_trackpad_enable_multitouch(hdev);
+	}
 	if (ret < 0) {
 		/*
 		 * The upstream T2 HID driver treats an invalid-report response to
@@ -1128,6 +1140,17 @@ static int t2_trackpad_probe(struct hid_device *hdev,
 	}
 	if (j152f_vendor_trackpad)
 		hid_info(hdev, "matched J152F vendor trackpad collection\n");
+	if (j152f_vendor_trackpad) {
+		/*
+		 * The J152F firmware bridge does not start delivering reports on
+		 * interface 00 reliably when polling begins only on input open.
+		 * Start its interrupt-IN URB with the HID device and keep polling
+		 * across input close/open. This is scoped to the vendor-only
+		 * trackpad collection; the sibling keyboard remains untouched.
+		 */
+		hdev->quirks |= HID_QUIRK_ALWAYS_POLL;
+		hid_info(hdev, "forcing interrupt-IN polling for J152F trackpad\n");
+	}
 
 	tp = devm_kzalloc(&hdev->dev, sizeof(*tp), GFP_KERNEL);
 	if (!tp)
@@ -1254,4 +1277,4 @@ module_hid_driver(t2_trackpad_driver);
 MODULE_AUTHOR("André Eikmeyer <andre.eikmeyer@kait2en.org>");
 MODULE_DESCRIPTION("Apple T2 internal trackpad HID driver");
 MODULE_LICENSE("GPL");
-MODULE_VERSION("0.08");
+MODULE_VERSION("0.10");
