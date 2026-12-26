@@ -1,0 +1,14 @@
+[Unit]
+Description=Enable the Apple T2 J152F trackpad
+After=systemd-udev-settle.service
+Wants=systemd-udev-settle.service
+Before=graphical.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/kait2en-bind-j152f-trackpad
+ExecStop=/usr/local/sbin/kait2en-bind-j152f-trackpad --restore
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,8 @@
+Copyright (C) 2026 KaiT2en contributors
+
+Licensed under the GNU General Public License, version 3 or later
+(GPL-3.0-or-later). The full text is in the repository at
+LICENSES/GPL-3.0-or-later.txt.
+
+Kernel modules below modules/ are GPL-2.0, see their headers. Components with
+their own license keep it, see LICENSING.md.
