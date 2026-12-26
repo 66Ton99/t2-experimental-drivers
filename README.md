@@ -135,6 +135,67 @@ contents are saved. It removes raw VHCI event parameters before making the
 summary readable, and disables only the tracepoints it enabled.
 Interface 01 remains on `apple`.
 
+Version 0.10 keeps the J152F `HID_QUIRK_ALWAYS_POLL` test and skips its
+optional multitouch-enable `SET_REPORT`, which the UEK transport rejected with
+EP0 `STALL`. The test checks whether the firmware emits reports when the
+rejected command is omitted.
+
+The helper also loads a temporary kprobe module for the current UEK. It records
+whether `t2bce_vhci` receives the J152F endpoint `0x81` URB, queues the
+firmware IN request, and completes the transfer. The probe unloads automatically
+after the test and does not replace or install the VHCI module.
+
+This interface-00 path did not produce live pointer input on the tested UEK.
+The working pointer path uses interface 02 and endpoint `0x83`, described next.
+
+## Check the unbound J152F interface 02
+
+The USB device also exposes interface 02 as a HID boot-mouse interface on
+endpoint `0x83`. It currently has no USB driver, while the HID child devices on
+interfaces 00 and 01 are claimed by `apple`. Linux 6.12 lists the J152F among
+devices whose mouse interface the HID layer ignores, so binding interface 02 to
+`usbhid` returns `ENODEV` before a HID child is created. The helper below uses a
+temporary USB driver module for interface 02 and reads endpoint `0x83` directly;
+it does not alter the kernel or the working interface 00/01 drivers.
+
+```bash
+sudo ./helpers/test-j152f-interface2.sh
+```
+
+The module is prebuilt for UEK `6.12.0-209.119.7.4.el10uek.x86_64`; the helper
+checks its version and kernel ABI before loading it. Move and click during the
+full 15-second capture. It creates a pointer input device from endpoint `0x83`
+reports, while logging only report IDs and lengths. It does not save report
+payloads. Both the terminal output and libinput capture are readable in `/tmp`;
+the paths are printed when the test starts. At exit the module unloads,
+interface 02 returns to unbound, and the helper verifies interface 00 and
+keyboard interface 01 retained their original drivers.
+
+The successful UEK run produced 664 pointer-motion events and 16 button events
+in the capture window. Install the module for every installed kernel and future
+kernel updates:
+
+```bash
+sudo ./helpers/install-j152f-endpoint83.sh
+```
+
+This builds the module for installed kernel trees and installs a
+`kernel-install` hook for future kernels. A systemd unit loads it on normal
+boots; the `Oracle Linux T2 Experimental` entry is excluded by its
+`mem_sleep_default=deep` command line. The installer does not rebuild initramfs
+files or change GRUB entries or the default kernel. The input driver provides
+pointer movement and physical clicks; multitouch gestures are not implemented.
+Remove it with:
+
+```bash
+sudo ./helpers/install-j152f-endpoint83.sh --remove
+```
+
+Versions 0.09 and 0.10 tested forcing HID polling on interface 00. The USB
+monitor showed keyboard endpoint `0x82` polling but no trackpad endpoint `0x81`
+polling, so that path did not deliver pointer input. The direct interface-02
+module above is the verified pointer path.
+
 Version 0.08 treats the J152F's `-EPIPE` or `-EIO` response to the optional
 multitouch-enable request as a rejected feature request and continues opening
 the input device. This follows the behavior of the original T2 HID driver,
@@ -144,8 +205,9 @@ trackpad models still fail normally.
 The v0.06 test on UEK `6.12.0-209.119.7.4.el10uek.x86_64` returned `-EPIPE`
 for the multitouch-enable control request. Version 0.07 incorrectly treated
 that optional-request rejection as fatal, so its `Broken pipe` result did not
-test pointer movement. Version 0.08 allows the input device to open; live
-pointer or touch events on the ordinary UEK still need confirmation.
+test pointer movement. Version 0.08 allows the input device to open, but the
+latest trace still showed no pointer events and no interrupt polling on
+endpoint `0x81`; Version 0.09 tests forced polling.
 
 ## Compatibility choices
 
@@ -175,7 +237,8 @@ All bundled module sources compile against the standard Oracle Linux 10.3
 kernel `6.12.0-264.29.1.el10_3.x86_64` and UEK
 `6.12.0-209.119.7.4.el10uek.x86_64`; the shell scripts pass `bash -n`.
 Runtime module loading and boot behavior were confirmed for the standard
-experimental entry. The UEK modules compile; normal and experimental UEK boot
-behavior still need a reboot test.
+experimental entry. The UEK endpoint-83 module was live-tested and generated
+pointer and button events. Its persistent install and future-kernel hook have
+not yet been run on the machine, so their boot behavior still needs a test.
 The Apple Wi-Fi blobs are not included; the Linux Recovery method above
 obtains them from Apple before the installer runs.
