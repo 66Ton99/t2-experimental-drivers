@@ -1,0 +1,12 @@
+[Unit]
+Description=Load the Apple T2 J152F endpoint 0x83 trackpad driver
+After=systemd-modules-load.service
+ConditionKernelCommandLine=!mem_sleep_default=deep
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/modprobe t2_j152f_endpoint83
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-2.0-only
+# Optional kernel-install hook for the standalone J152F pointer module.
+
+set -u
+
+command_name=${1:-}
+kernel_release=${2:-}
+helper=/usr/local/lib/kait2en-j152f-endpoint83/manage-kernel.sh
+log_file=/var/log/kait2en-j152f-endpoint83-kernel-hook.log
+
+[[ -x "$helper" ]] || exit 0
+case "$command_name" in
+	add|remove)
+		if ! "$helper" "$command_name" "$kernel_release"; then
+			printf '%s kernel-install hook failed: %s %s\n' \
+				"$(date --iso-8601=seconds)" "$command_name" "$kernel_release" \
+				>>"$log_file" 2>/dev/null || true
+		fi
+		;;
+esac
+
+# Do not fail an Oracle Linux kernel package transaction for an optional module.
+exit 0
